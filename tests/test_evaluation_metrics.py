@@ -116,6 +116,7 @@ def test_build_pool_merges_rankings_and_writes_corpus_metadata(tmp_path, monkeyp
     prompts = tmp_path / "prompts.jsonl"
     baseline = tmp_path / "baseline.jsonl"
     finetuned = tmp_path / "finetuned.jsonl"
+    followup = tmp_path / "followup.jsonl"
     output = tmp_path / "review.csv"
     prompts.write_text(
         '{"id":"p1","prompt":"happy","category":"direct_mood",'
@@ -128,12 +129,16 @@ def test_build_pool_merges_rankings_and_writes_corpus_metadata(tmp_path, monkeyp
     finetuned.write_text(
         '{"id":"p1","retrieved_track_ids":["b","c"]}\n', encoding="utf-8"
     )
+    followup.write_text(
+        '{"id":"p1","retrieved_track_ids":["b","d"]}\n', encoding="utf-8"
+    )
     catalog = pd.DataFrame(
         [
             {"track_id": "seed", "title": "Seed Song", "artist": "A", "genres": ["pop"]},
             {"track_id": "a", "title": "Song A", "artist": "B", "genres": ["rock"]},
             {"track_id": "b", "title": "Song B", "artist": "C", "genres": ["r&b"]},
             {"track_id": "c", "title": "Song C", "artist": "D", "genres": ["hip-hop"]},
+            {"track_id": "d", "title": "Song D", "artist": "E", "genres": ["pop"]},
         ]
     )
     monkeypatch.setattr("src.evaluation.pool_retrieval.pd.read_parquet", lambda *_args, **_kwargs: catalog)
@@ -154,3 +159,23 @@ def test_build_pool_merges_rankings_and_writes_corpus_metadata(tmp_path, monkeyp
     assert rows_by_id["b"]["pool_sources"] == "baseline;finetuned"
     assert rows_by_id["c"]["title"] == "Song C"
     assert rows_by_id["c"]["genres"] == "hip-hop"
+
+    rows_by_id["a"]["review_decision"] = "relevant"
+    rows_by_id["a"]["reviewer_notes"] = "reviewed before adding another model"
+    with output.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0].keys(), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    updated_count = build_pool(
+        prompts,
+        [("baseline", baseline), ("finetuned", finetuned), ("followup", followup)],
+        "synthetic.parquet",
+        output,
+        k=2,
+    )
+    assert updated_count == 5
+    with output.open(encoding="utf-8", newline="") as stream:
+        updated = {row["track_id"]: row for row in csv.DictReader(stream)}
+    assert updated["a"]["review_decision"] == "relevant"
+    assert updated["a"]["reviewer_notes"] == "reviewed before adding another model"
+    assert updated["d"]["pool_sources"] == "followup"

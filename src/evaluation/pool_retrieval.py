@@ -55,6 +55,15 @@ def build_pool(prompts_path, prediction_specs, corpus_path, output_path, k=10):
 
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
+    prior_reviews = {}
+    if output.exists():
+        with output.open(encoding="utf-8", newline="") as stream:
+            reader = csv.DictReader(stream)
+            for row in reader:
+                pair = (row.get("prompt_id", ""), row.get("track_id", ""))
+                if pair in prior_reviews:
+                    raise ValueError(f"Duplicate prompt-track pair in existing review CSV: {pair}")
+                prior_reviews[pair] = row
     with output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(
@@ -77,6 +86,7 @@ def build_pool(prompts_path, prediction_specs, corpus_path, output_path, k=10):
                 genres = track["genres"]
                 if hasattr(genres, "tolist"):
                     genres = genres.tolist()
+                prior = prior_reviews.get((prompt_id, track_id), {})
                 writer.writerow(
                     [
                         prompt_id,
@@ -88,10 +98,10 @@ def build_pool(prompts_path, prediction_specs, corpus_path, output_path, k=10):
                         track["artist"],
                         ";".join(genres),
                         ";".join(sorted(sources)),
-                        "",
-                        "",
-                        "",
-                        "",
+                        prior.get("review_decision", ""),
+                        prior.get("reviewer_notes", ""),
+                        prior.get("secondary_review_decision", ""),
+                        prior.get("secondary_reviewer_notes", ""),
                     ]
                 )
     return sum(len(items) for items in pool.values())

@@ -31,6 +31,21 @@ the baseline and final fine-tuned model checkpoints are frozen, save each
 model's ranked top-10 IDs for every prompt. Build one pooled review file from
 both rankings and the initial candidates:
 
+Generate rankings with the same predictor, changing only the encoder/checkpoint:
+
+```bash
+python -m src.evaluation.predict_retrieval \
+  --encoder sentence-transformers/all-MiniLM-L6-v2 \
+  --output results/predictions_baseline.jsonl
+
+python -m src.evaluation.predict_retrieval \
+  --encoder path/to/final-finetuned-checkpoint \
+  --output results/predictions_finetuned.jsonl
+```
+
+The first command is the pretrained baseline. The second command must point to
+the final checkpoint selected using validation data only.
+
 ```bash
 python -m src.evaluation.pool_retrieval \
   --predictions baseline=results/predictions_baseline.jsonl \
@@ -47,7 +62,9 @@ models, so all retrieved items used for Precision@10 are judged. Pooling does
 not guarantee that every relevant song in the full 532-track corpus was found;
 Recall@10 and MRR@10 therefore use the judged relevant items in this pool as
 their denominator and must be reported as pooled metrics. Do not treat unpooled
-songs as irrelevant.
+songs as irrelevant. If baseline review starts before the final model is ready,
+rerunning the pool builder with both rankings adds new rows and preserves
+decisions already entered for existing prompt-track pairs.
 
 After all pool rows have a decision and each prompt has at least one relevant
 item, apply the judgments to the prompt file:
