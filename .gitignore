@@ -235,6 +235,7 @@ data/processed/*
 *.npz
 *.faiss
 *.index
+data/processed/baseline_index/
 
 # model checkpoints
 *.pt

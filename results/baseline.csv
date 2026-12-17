@@ -1,0 +1,3 @@
+model_name,catalog,dataset_size,embedding_dimension,top_k,genre_filter,mean_latency_ms,p95_latency_ms,repeats,genre_filter_validated,hardware,python
+sentence-transformers/all-MiniLM-L6-v2,train,4000,384,50,none,7.30337499990128,8.595400032936595,20,True,"Windows-11-10.0.26300-SP0; Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",3.13.1
+sentence-transformers/all-MiniLM-L6-v2,train,4000,384,50,rock,7.052964996546507,7.779699994716793,20,True,"Windows-11-10.0.26300-SP0; Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",3.13.1
