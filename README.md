@@ -12,6 +12,27 @@ AI Personalized Playlist Maker
 
 (Baseline vs. fine-tuned comparison table, charts, example outputs.)
 
+### Pretrained retrieval baseline
+
+Run `notebooks/05_baseline_demo.ipynb` from the repository root or `notebooks/` after installing
+`requirements.txt` and preparing `data/processed/train.parquet`. The notebook
+loads the configured `sentence-transformers/all-MiniLM-L6-v2` encoder, encodes
+the existing train split in batches, normalizes embeddings, and builds an exact
+FAISS inner-product index. It saves the index and metadata under the ignored
+`data/processed/baseline_index/` directory, then writes measured Top-50 search
+latency to `results/baseline.csv`. Later runs load the saved index. Delete the
+local index directory when changing the prepared catalog or encoder.
+
+Search via `BaselineSearch.search(prompt, genre=None, k=10)` in
+`src/models/baseline.py`. Genre matching is case-insensitive and supports the
+cleaner's multiple genre labels. The score is cosine similarity. Invalid or
+blank lyrics are skipped. Lyrics longer than the encoder's 256-token input
+limit are truncated by Sentence Transformers; only the beginning is embedded.
+No relevance labels are available, so `baseline.csv` records latency and genre
+validation without invented relevance metrics. The train split is used as the
+retrieval catalog; the validation and test splits remain separate for later
+evaluation.
+
 ## Limitations
 
 (Small song catalog, mood labels may be noisy, etc.)
