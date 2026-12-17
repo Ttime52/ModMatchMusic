@@ -4,6 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
+import pandas as pd
+
 from src.evaluation.metrics import retrieval_metrics
 
 
@@ -12,7 +14,12 @@ def read_jsonl(path):
         return [json.loads(line) for line in stream if line.strip()]
 
 
-def score_files(prompts_path, predictions_path, k=10):
+def score_files(
+    prompts_path,
+    predictions_path,
+    k=10,
+    corpus_path="data/processed/test.parquet",
+):
     prompts = read_jsonl(prompts_path)
     predictions = read_jsonl(predictions_path)
     prompt_by_id = {row["id"]: row for row in prompts}
@@ -26,6 +33,11 @@ def score_files(prompts_path, predictions_path, k=10):
         extra = sorted(set(prediction_by_id) - set(prompt_by_id))
         raise ValueError(f"Prediction IDs must match prompts; missing={missing}, extra={extra}")
 
+    corpus_ids = None
+    if corpus_path is not None:
+        corpus = pd.read_parquet(corpus_path, columns=["track_id"])
+        corpus_ids = set(corpus["track_id"].astype(str))
+
     cases = []
     unjudged, unreviewed = [], []
     for prompt_id, prompt in prompt_by_id.items():
@@ -38,6 +50,16 @@ def score_files(prompts_path, predictions_path, k=10):
         retrieved = prediction_by_id[prompt_id].get("retrieved_track_ids")
         if not isinstance(retrieved, list):
             raise ValueError(f"retrieved_track_ids must be a list for {prompt_id}")
+        if len(retrieved) != len(set(retrieved)):
+            raise ValueError(f"retrieved_track_ids contain duplicates for {prompt_id}")
+        if len(relevant) != len(set(relevant)):
+            raise ValueError(f"relevant_track_ids contain duplicates for {prompt_id}")
+        if corpus_ids is not None:
+            unknown = (set(retrieved) | set(relevant)) - corpus_ids
+            if unknown:
+                raise ValueError(
+                    f"Track IDs outside retrieval corpus for {prompt_id}: {sorted(unknown)}"
+                )
         cases.append({"relevant_ids": relevant, "retrieved_ids": retrieved})
     if unjudged:
         raise ValueError(
@@ -55,10 +77,14 @@ def main():
     parser.add_argument("--prompts", default="data/evaluation/test_prompts.jsonl")
     parser.add_argument("--predictions", required=True, help="JSONL with id and retrieved_track_ids")
     parser.add_argument("--k", type=int, default=10)
+    parser.add_argument(
+        "--corpus", default="data/processed/test.parquet",
+        help="Parquet retrieval corpus used to validate track IDs",
+    )
     parser.add_argument("--output", help="Optional path for the JSON metric report")
     args = parser.parse_args()
 
-    report = score_files(args.prompts, args.predictions, k=args.k)
+    report = score_files(args.prompts, args.predictions, k=args.k, corpus_path=args.corpus)
     rendered = json.dumps(report, indent=2)
     if args.output:
         output_path = Path(args.output)

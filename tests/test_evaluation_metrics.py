@@ -11,6 +11,7 @@ def test_recall_at_k_uses_unique_gold_items_and_top_k_only():
 def test_reciprocal_rank_returns_first_relevant_rank_or_zero():
     assert reciprocal_rank(["b", "c"], ["x", "b", "c"]) == pytest.approx(0.5)
     assert reciprocal_rank(["b"], ["x", "a"]) == 0.0
+    assert reciprocal_rank(["c"], ["x", "b", "c"], k=2) == 0.0
 
 
 def test_retrieval_metrics_macro_average_prompts():
@@ -20,7 +21,8 @@ def test_retrieval_metrics_macro_average_prompts():
     ]
     assert retrieval_metrics(cases, k=1) == {
         "recall@1": pytest.approx(0.5),
-        "mrr": pytest.approx(0.75),
+        "precision@1": pytest.approx(0.5),
+        "mrr@1": pytest.approx(0.5),
         "prompt_count": 2,
     }
 
@@ -67,7 +69,7 @@ def test_score_files_requires_gold_ids_and_matching_prediction_ids(tmp_path):
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="without human relevance IDs: p2"):
-        score_files(prompts, predictions)
+        score_files(prompts, predictions, corpus_path=None)
 
 
 def test_score_files_computes_metrics_for_complete_fixture(tmp_path):
@@ -83,9 +85,10 @@ def test_score_files_computes_metrics_for_complete_fixture(tmp_path):
         '{"id":"p2","retrieved_track_ids":["x","b"]}\n',
         encoding="utf-8",
     )
-    assert score_files(prompts, predictions, k=10) == {
+    assert score_files(prompts, predictions, k=10, corpus_path=None) == {
         "recall@10": pytest.approx(1.0),
-        "mrr": pytest.approx(0.75),
+        "precision@10": pytest.approx(0.1),
+        "mrr@10": pytest.approx(0.75),
         "prompt_count": 2,
     }
 
@@ -102,4 +105,4 @@ def test_score_files_blocks_pending_human_review(tmp_path):
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="before human review"):
-        score_files(prompts, predictions)
+        score_files(prompts, predictions, corpus_path=None)

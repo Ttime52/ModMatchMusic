@@ -12,12 +12,25 @@ def recall_at_k(relevant_ids, retrieved_ids, k=10):
     return len(relevant.intersection(retrieved[:k])) / len(relevant)
 
 
-def reciprocal_rank(relevant_ids, retrieved_ids):
-    """Reciprocal rank of the first relevant result, or zero if none is found."""
+def precision_at_k(relevant_ids, retrieved_ids, k=10):
+    """Fraction of the first ``k`` retrieval slots that are judged relevant."""
+    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+        raise ValueError("k must be a positive integer")
     relevant = set(relevant_ids)
     if not relevant:
         raise ValueError("relevant_ids must contain at least one item")
-    for rank, item_id in enumerate(retrieved_ids, start=1):
+    retrieved = list(retrieved_ids)
+    return len(relevant.intersection(retrieved[:k])) / k
+
+
+def reciprocal_rank(relevant_ids, retrieved_ids, k=10):
+    """Reciprocal rank of the first relevant result within ``k``, or zero."""
+    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+        raise ValueError("k must be a positive integer")
+    relevant = set(relevant_ids)
+    if not relevant:
+        raise ValueError("relevant_ids must contain at least one item")
+    for rank, item_id in enumerate(list(retrieved_ids)[:k], start=1):
         if item_id in relevant:
             return 1.0 / rank
     return 0.0
@@ -32,15 +45,17 @@ def retrieval_metrics(cases, k=10):
     cases = list(cases)
     if not cases:
         raise ValueError("cases must contain at least one prompt")
-    recalls, reciprocal_ranks = [], []
+    recalls, precisions, reciprocal_ranks = [], [], []
     for case in cases:
         relevant = case["relevant_ids"]
         retrieved = case["retrieved_ids"]
         recalls.append(recall_at_k(relevant, retrieved, k=k))
-        reciprocal_ranks.append(reciprocal_rank(relevant, retrieved))
+        precisions.append(precision_at_k(relevant, retrieved, k=k))
+        reciprocal_ranks.append(reciprocal_rank(relevant, retrieved, k=k))
     return {
         f"recall@{k}": sum(recalls) / len(recalls),
-        "mrr": sum(reciprocal_ranks) / len(reciprocal_ranks),
+        f"precision@{k}": sum(precisions) / len(precisions),
+        f"mrr@{k}": sum(reciprocal_ranks) / len(reciprocal_ranks),
         "prompt_count": len(cases),
     }
 
