@@ -1,6 +1,10 @@
+import csv
+
+import pandas as pd
 import pytest
 
 from src.evaluation.metrics import macro_f1, recall_at_k, reciprocal_rank, retrieval_metrics
+from src.evaluation.pool_retrieval import build_pool
 from src.evaluation.score_retrieval import score_files
 
 
@@ -106,3 +110,47 @@ def test_score_files_blocks_pending_human_review(tmp_path):
     )
     with pytest.raises(ValueError, match="before human review"):
         score_files(prompts, predictions, corpus_path=None)
+
+
+def test_build_pool_merges_rankings_and_writes_corpus_metadata(tmp_path, monkeypatch):
+    prompts = tmp_path / "prompts.jsonl"
+    baseline = tmp_path / "baseline.jsonl"
+    finetuned = tmp_path / "finetuned.jsonl"
+    output = tmp_path / "review.csv"
+    prompts.write_text(
+        '{"id":"p1","prompt":"happy","category":"direct_mood",'
+        '"relevance_rule":"positive lyrics", "relevant_track_ids":["seed"]}\n',
+        encoding="utf-8",
+    )
+    baseline.write_text(
+        '{"id":"p1","retrieved_track_ids":["a","b"]}\n', encoding="utf-8"
+    )
+    finetuned.write_text(
+        '{"id":"p1","retrieved_track_ids":["b","c"]}\n', encoding="utf-8"
+    )
+    catalog = pd.DataFrame(
+        [
+            {"track_id": "seed", "title": "Seed Song", "artist": "A", "genres": ["pop"]},
+            {"track_id": "a", "title": "Song A", "artist": "B", "genres": ["rock"]},
+            {"track_id": "b", "title": "Song B", "artist": "C", "genres": ["r&b"]},
+            {"track_id": "c", "title": "Song C", "artist": "D", "genres": ["hip-hop"]},
+        ]
+    )
+    monkeypatch.setattr("src.evaluation.pool_retrieval.pd.read_parquet", lambda *_args, **_kwargs: catalog)
+
+    count = build_pool(
+        prompts,
+        [("baseline", baseline), ("finetuned", finetuned)],
+        "synthetic.parquet",
+        output,
+        k=2,
+    )
+
+    assert count == 4
+    with output.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    rows_by_id = {row["track_id"]: row for row in rows}
+    assert rows_by_id["seed"]["pool_sources"] == "assistant_candidate"
+    assert rows_by_id["b"]["pool_sources"] == "baseline;finetuned"
+    assert rows_by_id["c"]["title"] == "Song C"
+    assert rows_by_id["c"]["genres"] == "hip-hop"

@@ -69,7 +69,7 @@ def build_pool(prompts_path, prediction_specs, corpus_path, output_path, k=10):
         for prompt_id in prompt_ids:
             prompt = prompt_by_id[prompt_id]
             for track_id, sources in sorted(pool[prompt_id].items()):
-                if track_id not in corpus_by_id.index:
+                if track_id not in catalog_by_id.index:
                     raise ValueError(
                         f"Track ID outside retrieval corpus for {prompt_id}: {track_id}"
                     )
