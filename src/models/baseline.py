@@ -29,6 +29,23 @@ def normalize_genres(value):
     return sorted({str(item).strip().casefold() for item in value if isinstance(item, str) and item.strip()})
 
 
+def catalog_fingerprint(songs):
+    """Hash the ordered source catalog without storing lyrics in the manifest."""
+    required = set(FIELDS) | {"lyrics_text"}
+    missing = required - set(songs.columns)
+    if missing:
+        raise ValueError(f"Missing columns: {sorted(missing)}")
+    digest = hashlib.sha256()
+    for track_id, title, artist, genres, lyrics in songs[list(FIELDS) + ["lyrics_text"]].itertuples(index=False, name=None):
+        record = [
+            str(track_id), str(title), str(artist), normalize_genres(genres),
+            lyrics if isinstance(lyrics, str) else None,
+        ]
+        digest.update(json.dumps(record, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
 def load_encoder(model_name):
     from sentence_transformers import SentenceTransformer
 
@@ -36,13 +53,14 @@ def load_encoder(model_name):
 
 
 class BaselineSearch:
-    def __init__(self, encoder, model_name, metadata, index):
+    def __init__(self, encoder, model_name, metadata, index, source_fingerprint):
         if index.ntotal != len(metadata):
             raise ValueError("FAISS index and metadata row counts differ")
         self.encoder = encoder
         self.model_name = model_name
         self.metadata = metadata.reset_index(drop=True)
         self.index = index
+        self.source_fingerprint = source_fingerprint
         self.genre_rows = {}
         for row, labels in enumerate(self.metadata["genres"]):
             for label in labels:
@@ -57,10 +75,7 @@ class BaselineSearch:
 
     @classmethod
     def from_dataframe(cls, songs, encoder, model_name, batch_size=64):
-        required = set(FIELDS) | {"lyrics_text"}
-        missing = required - set(songs.columns)
-        if missing:
-            raise ValueError(f"Missing columns: {sorted(missing)}")
+        source_fingerprint = catalog_fingerprint(songs)
         if not isinstance(batch_size, int) or batch_size < 1:
             raise ValueError("batch_size must be a positive integer")
         lyrics = songs["lyrics_text"]
@@ -82,7 +97,7 @@ class BaselineSearch:
         faiss.normalize_L2(vectors)
         index = faiss.IndexFlatIP(vectors.shape[1])
         index.add(vectors)
-        return cls(encoder, model_name, metadata, index)
+        return cls(encoder, model_name, metadata, index, source_fingerprint)
 
     def search(self, prompt: str, genre: str | None = None, k: int = 10):
         if not isinstance(prompt, str) or not prompt.strip():
@@ -119,21 +134,23 @@ class BaselineSearch:
         faiss.write_index(self.index, str(directory / "songs.faiss"))
         self.metadata.to_parquet(directory / "metadata.parquet", index=False)
         digest = hashlib.sha256("\n".join(map(str, self.metadata["track_id"])).encode()).hexdigest()
-        (directory / "manifest.json").write_text(json.dumps({"model_name": self.model_name, "count": len(self.metadata), "dimension": self.index.d, "track_ids_sha256": digest}, indent=2), encoding="utf-8")
+        (directory / "manifest.json").write_text(json.dumps({"model_name": self.model_name, "count": len(self.metadata), "dimension": self.index.d, "track_ids_sha256": digest, "source_sha256": self.source_fingerprint}, indent=2), encoding="utf-8")
 
     @classmethod
-    def load(cls, directory, encoder, model_name):
+    def load(cls, directory, encoder, model_name, songs):
         directory = Path(directory)
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
         if manifest["model_name"] != model_name:
             raise ValueError("Saved index uses a different encoder")
+        if manifest.get("source_sha256") != catalog_fingerprint(songs):
+            raise ValueError("Saved index is stale or lacks a source fingerprint; rebuild it")
         metadata = pd.read_parquet(directory / "metadata.parquet")
         metadata["genres"] = metadata["genres"].map(normalize_genres)
         digest = hashlib.sha256("\n".join(map(str, metadata["track_id"])).encode()).hexdigest()
         index = faiss.read_index(str(directory / "songs.faiss"))
         if digest != manifest["track_ids_sha256"] or len(metadata) != manifest["count"] or index.d != manifest["dimension"]:
             raise ValueError("Saved index metadata failed validation")
-        return cls(encoder, model_name, metadata, index)
+        return cls(encoder, model_name, metadata, index, manifest["source_sha256"])
 
 
 def benchmark(searcher, prompts, genre, k=50, repeats=20):

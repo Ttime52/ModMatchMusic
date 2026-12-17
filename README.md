@@ -20,8 +20,9 @@ loads the configured `sentence-transformers/all-MiniLM-L6-v2` encoder, encodes
 the existing train split in batches, normalizes embeddings, and builds an exact
 FAISS inner-product index. It saves the index and metadata under the ignored
 `data/processed/baseline_index/` directory, then writes measured Top-50 search
-latency to `results/baseline.csv`. Later runs load the saved index. Delete the
-local index directory when changing the prepared catalog or encoder.
+latency to `results/baseline.csv`. Later runs load the saved index only when
+the source catalog fingerprint still matches. Changes to lyrics, genres, or
+song metadata trigger an index rebuild; the fingerprint does not store lyrics.
 
 Search via `BaselineSearch.search(prompt, genre=None, k=10)` in
 `src/models/baseline.py`. Genre matching is case-insensitive and supports the
