@@ -38,6 +38,10 @@ evaluation.
 
 (Small song catalog, mood labels may be noisy, etc.)
 
+## Mood labeling
+
+See [the Issue #7 mood labeling workflow](docs/mood_labeling.md) for local LLM annotation, validation, and human review.
+
 ## Getting Started
 
 1. Create and activate a virtual environment:

@@ -1,0 +1,13 @@
+{
+  "version": "1",
+  "labels": {
+    "sad": "Sadness, loneliness, grief, heartbreak",
+    "happy": "Happiness, joy, celebration, positivity",
+    "calm": "Peacefulness, relaxation, emotional softness",
+    "energetic": "Excitement, motivation, intensity",
+    "romantic": "Love, affection, intimacy, relationships",
+    "angry": "Anger, frustration, aggression, rebellion",
+    "nostalgic": "Memories, longing for the past, reminiscence",
+    "hopeful": "Optimism, recovery, encouragement, new beginnings"
+  }
+}

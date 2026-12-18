@@ -236,6 +236,8 @@ data/processed/*
 *.faiss
 *.index
 data/processed/baseline_index/
+data/annotations/*
+!data/annotations/.gitkeep
 
 # model checkpoints
 *.pt
